@@ -34,14 +34,51 @@ reproducible; only the timings depend on the machine.
   Kernels: Gaussian, $k(x, x') = \exp(-(x - x')^2 / (2\sigma^2))$ with $\sigma = 0.5$.
   Incomplete Cholesky stopping threshold: $\eta = 10^{-6}$ (11 pivots for each variable).
 
-## Main results (Section 2)
+## Results
+
+These are the results reported in the write-up; running the scripts reproduces every
+number below exactly, except the timings, which depend on the machine.
+
+### Section 1.1
+
+On the simulated sample, the largest distance of a cross from the origin is 3.81 and the
+smallest distance of a circle is 5.88, so the classifier $x_1^2 + x_2^2 = 20$ (radius
+$\sqrt{20} \approx 4.5$) makes no errors.
+
+### Section 2.1: COCO (Result 2.1(e)), $n = 500$, $\sigma = 0.5$, $\eta = 10^{-6}$
 
 | Quantity | Value |
 |----------|-------|
-| Exact COCO | 0.139973 |
-| COCO with incomplete Cholesky | 0.139973 (difference below $5 \times 10^{-10}$) |
-| Correlation of the COCO-mapped sample $(f(x_i), g(y_i))$ | 0.913 |
-| Correlation of the kernel CCA-mapped sample ($\kappa = 1$) | 0.998 |
+| Pivots | $T_x = T_y = 11$ |
+| COCO with incomplete Cholesky | 0.139973 |
+| Exact COCO minus incomplete Cholesky COCO | $4.7 \times 10^{-10}$ |
+| Largest difference between the incomplete Cholesky and exact witnesses on a grid | $1.4 \times 10^{-7}$ |
+| Correlation of the mapped sample $(f(x_i), g(y_i))$ | 0.913 |
 | Correlation of the raw sample $(x_i, y_i)$ | -0.007 |
+| $\mathrm{corr}(f(x_i), x_i^2)$, $\mathrm{corr}(g(y_i), y_i^2)$ | 0.978, -0.978 |
+
+### Section 2.1: cost as $n$ grows (Table 2.2), $T_x = T_y = T$
+
+| $n$ | $T$ | flops, exact ($12n^3$) | flops, IC | time, exact (s) | time, IC (s) | COCO | COCO, IC |
+|-----|-----|------------------------|-----------|-----------------|--------------|------|----------|
+| 250  | 11 | $1.9 \times 10^{8}$  | $1.4 \times 10^{5}$ | 0.022 | 0.0004 | 0.143240 | 0.143240 |
+| 500  | 11 | $1.5 \times 10^{9}$  | $2.7 \times 10^{5}$ | 0.113 | 0.0007 | 0.140365 | 0.140365 |
+| 1000 | 11 | $1.2 \times 10^{10}$ | $5.3 \times 10^{5}$ | 0.754 | 0.0007 | 0.136922 | 0.136922 |
+| 2000 | 11 | $9.6 \times 10^{10}$ | $1.1 \times 10^{6}$ | 3.80  | 0.0009 | 0.138851 | 0.138851 |
+| 4000 | 11 | $7.7 \times 10^{11}$ | $2.1 \times 10^{6}$ | 28.2  | 0.0016 | 0.137504 | 0.137504 |
+
+Each row uses its own sample of size $n$ (seed 2), different from the $n = 500$ sample above.
+
+### Section 2.2: regularised kernel CCA (Table 2.3), same sample as Section 2.1
+
+| $\kappa$ | $n\lambda_{\max}$ | $\mathrm{corr}(f(x_i), g(y_i))$ | $\mathrm{corr}(f(x_i), x_i^2)$ |
+|----------|-------------------|---------------------------------|--------------------------------|
+| $10^{-3}$ | 0.998642 | 0.9987 | 0.9973 |
+| $10^{-1}$ | 0.996254 | 0.9985 | 0.9991 |
+| $1$       | 0.977534 | 0.9978 | 0.9989 |
+| $10$      | 0.843136 | 0.9799 | 0.9950 |
+| COCO      | –        | 0.9130 | 0.9780 |
+
+For reference, $\mathrm{corr}(x_i^2, -y_i^2) = 0.9983$ on this sample.
 
 Tested with Python 3.13, NumPy 2.5, SciPy 1.18 and Matplotlib 3.11.

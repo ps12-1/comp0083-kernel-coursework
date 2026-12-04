@@ -5,8 +5,9 @@ This script produces every number, table and figure of Section 2 of the write-up
 
   * COCO computed exactly from the dense n x n centred Gram matrices (Section 2.1);
   * COCO approximated with incomplete Cholesky, i.e. a partial Gram-Schmidt
-    procedure in feature space (Shawe-Taylor & Cristianini, Section 5.2),
-    together with its operation counts and timings (Section 2.1);
+    procedure in feature space (Shawe-Taylor & Cristianini, Section 5.2,
+    Algorithm 5.12 / Code Fragment 5.4), together with its operation counts
+    and timings (Section 2.1);
   * regularised kernel CCA, the generalised eigenvalue problem (8) of the
     coursework, compared with COCO (Section 2.2).
 
@@ -91,8 +92,9 @@ def centre_gram(K):
 
 def incomplete_cholesky(x, sigma, eta, max_rank=None):
     """
-    Incomplete Cholesky of the Gaussian Gram matrix of x (Shawe-Taylor &
-    Cristianini, Section 5.2), computing kernel columns only when needed.
+    Incomplete Cholesky of the Gaussian Gram matrix of x: Code Fragment 5.4 of
+    Shawe-Taylor & Cristianini (Section 5.2), the dual implementation of partial
+    Gram-Schmidt orthonormalisation in feature space.
 
     The algorithm builds an orthonormal basis q_1, ..., q_T of the span of a few
     "pivot" feature maps phi(x_j), j in I, choosing the pivots greedily. It keeps,
@@ -119,6 +121,15 @@ def incomplete_cholesky(x, sigma, eta, max_rank=None):
     nu  : (T,) array of nu_1, ..., nu_T (the diagonal of R[:, piv]).
 
     Only T columns of K are ever evaluated, so time is O(n T^2) and memory O(n T).
+
+    Correspondence with Code Fragment 5.4 (variable names in brackets):
+      d = diag(K) [d], pivot via argmax of d [max(d) -> a, I(j+1)],
+      loop while the largest residual exceeds eta [while a > eta],
+      nu_j = sqrt(a) [nu(j)], R[j, i] as above [R(j,i)], d_i -= R[j, i]^2 [d(i)].
+    The arithmetic is the same; the only differences are practical: kernel
+    columns are computed on demand instead of storing the full K, R is grown in
+    blocks instead of being preallocated as n x n, and the pivot's residual is set
+    to exactly zero to avoid round-off.
     """
     n = len(x)
     if max_rank is None:
@@ -152,7 +163,8 @@ def ic_features(x_new, x_train, R, piv, nu, sigma):
     """
     Incomplete Cholesky features r(x) = Q^T phi(x) of new points.
 
-    Uses the recursion for a new example,
+    Uses the recursion for a new example at the end of Code Fragment 5.4
+    [r(j) = (k(I(j)) - r'*R(:,I(j)))/nu(j)],
 
         r_j(x) = (k(x_{i_j}, x) - sum_{t<j} R[t, i_j] r_t(x)) / nu_j,   j = 1..T,
 

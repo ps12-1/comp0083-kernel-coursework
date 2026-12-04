@@ -1,15 +1,16 @@
-# COMP0083 kernel coursework: Sections 1 and 2
+# COMP0083 kernel coursework: Section 2
 
-Code for the experiments in Sections 1 and 2 of the COMP0083 kernel coursework:
-feature spaces, COCO with incomplete Cholesky, and kernel CCA.
+Code for the experiments in Section 2 of the COMP0083 kernel coursework: COCO with
+incomplete Cholesky, and kernel CCA.
 
-## Contents
+`code/kernel_dependence.py` implements
 
-| File | What it does |
-|------|--------------|
-| `code/kernel_dependence.py` | Section 2. Exact COCO, COCO with incomplete Cholesky (partial Gram–Schmidt in feature space), and regularised kernel CCA (eq. (8) of the coursework). Produces every number, table and figure of Section 2. |
-| `code/ring_features.py` | Section 1.1. Simulates data resembling Figure 1 of the coursework and plots it in the input space and in the feature space $(x_1^2, x_2^2)$. |
-| `code/checks.py` | Numerical checks of every derivation in Sections 1 and 2 (65 checks). |
+- exact COCO, from the full Gram matrices;
+- COCO with incomplete Cholesky (partial Gram–Schmidt in feature space), with the witness
+  functions restricted to the span of the pivot feature maps;
+- regularised kernel CCA, eq. (8) of the coursework;
+
+and produces every number, table and figure of Section 2.
 
 ## Running
 
@@ -18,13 +19,11 @@ Requires Python 3.10 or later.
 ```bash
 pip install -r requirements.txt
 cd code
-python ring_features.py        # Figure 1.1
-python kernel_dependence.py    # Figures 2.1-2.3 and all Section 2 results (about two minutes)
-python checks.py               # verification; prints "65/65 checks passed"
+python kernel_dependence.py    # about two minutes
 ```
 
-Figures are written to `figs/`. All random seeds are fixed, so the results are reproducible.
-Timings depend on the machine.
+The figures are written to `figs/` and the numbers are printed. All random seeds are fixed, so
+the results are reproducible; timings depend on the machine.
 
 ## Setting
 

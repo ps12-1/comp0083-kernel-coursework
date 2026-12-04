@@ -331,25 +331,46 @@ def fix_sign(f_vals_at_edge, f_vals_at_zero):
     return 1.0 if f_vals_at_edge > f_vals_at_zero else -1.0
 
 
+# Flop counts (Table 2.2 of the write-up). A flop is one floating-point addition,
+# subtraction, multiplication or division (Golub & Van Loan, Section 1.1.15).
+# Kernel evaluations are counted separately, not as flops. Both counts cover
+# exactly what is timed in main(): the COCO value AND the witness coefficients.
+
 def flops_exact(n):
     """
-    Leading-order flop count of exact COCO (Table 2.1 of the write-up):
-    2 n^3 for the product Lt Kt, plus about 10 n^3 for its eigenvalues with the
-    QR algorithm. (Computing the eigenvectors as well, as np.linalg.eig does,
-    costs about 25 n^3 instead of 10 n^3.)
+    Flops of coco_exact (leading order): n^2 (2n - 1) ~ 2 n^3 for the product
+    Lt Kt, plus about 25 n^3 for the QR algorithm computing the real Schur form and
+    the Schur vectors (Templates, Section 7.3), which np.linalg.eig needs in order
+    to return eigenvectors. This is a lower estimate: back-substituting the
+    eigenvectors from the Schur form adds a further O(n^3), and centring adds O(n^2).
+    (The COCO value alone needs about 2 n^3 + 10 n^3 = 12 n^3.)
     """
-    return 2 * n ** 3 + 10 * n ** 3
+    return 2 * n ** 3 + 25 * n ** 3
+
+
+def flops_svd_full(m, k):
+    """
+    Flops of a full SVD (singular values and both sets of singular vectors) of an
+    m x k matrix with the Golub-Reinsch algorithm (Golub & Van Loan): with
+    p = max(m, k) and q = min(m, k), 4 p^2 q + 8 p q^2 + 9 q^3, i.e. 21 T^3 for T x T.
+    """
+    p, q = max(m, k), min(m, k)
+    return 4 * p ** 2 * q + 8 * p * q ** 2 + 9 * q ** 3
 
 
 def flops_ic(n, Tx, Ty):
     """
-    Leading-order flop count of incomplete Cholesky COCO (Table 2.1):
-    n (Tx^2 + Ty^2) for the two factorisations, 2n (Tx + Ty) for centring the rows
-    of R_x and R_y, 2n Tx Ty for the product Ct, and about 4 Tx Ty min(Tx, Ty) for
-    the singular values of the small Tx x Ty matrix Ct.
+    Flops of coco_ic, counted operation by operation from the code:
+      * incomplete_cholesky: step j (j previous rows) costs n (2j - 1) for the
+        product R[:j].T @ R[:j, i_j] (0 for j = 0), plus n for the subtraction,
+        n for the division and 2n for the residual update; summed over the T steps
+        this is exactly n (T + 1)^2, for each variable;
+      * centring the rows of R_x and R_y: 2 n (Tx + Ty) (row means and subtraction);
+      * the product Ct = (R_x H)(R_y H)^T / n: Tx Ty (2n - 1);
+      * the full SVD of the Tx x Ty matrix Ct: flops_svd_full(Tx, Ty).
     """
-    return n * Tx ** 2 + n * Ty ** 2 + 2 * n * (Tx + Ty) + 2 * n * Tx * Ty \
-        + 4 * Tx * Ty * min(Tx, Ty)
+    return (n * (Tx + 1) ** 2 + n * (Ty + 1) ** 2 + 2 * n * (Tx + Ty)
+            + Tx * Ty * (2 * n - 1) + flops_svd_full(Tx, Ty))
 
 
 def standardise(fun, sample):
@@ -426,16 +447,32 @@ def main():
     # ------------------------------------------------------------------
     # Section 2.1: cost as n grows (Table 2.2): operation counts and timings
     # ------------------------------------------------------------------
-    print("\n   n   T_x T_y   flops exact    flops IC     t_exact(s)  t_IC(s)   COCO_ex    COCO_IC")
-    for nn in [250, 500, 1000, 2000, 4000]:
+    # Wall-clock times (time.perf_counter) of computing the COCO value and the
+    # witness coefficients. After one warm-up call, each method is run REPEATS
+    # times and the median is reported, together with the relative spread
+    # (max - min) / median over the repeats. Exact COCO is only run up to n = 4000.
+    REPEATS = 5
+
+    def timed(fun):
+        fun()                                      # warm-up (not timed)
+        ts = []
+        for _ in range(REPEATS):
+            t0 = time.perf_counter(); out = fun(); ts.append(time.perf_counter() - t0)
+        ts = np.array(ts)
+        return out, np.median(ts), (ts.max() - ts.min()) / np.median(ts)
+
+    print("\n     n  T_x T_y  flops exact  flops IC   t_exact(s) spread  t_IC(ms) spread  COCO_ex   COCO_IC")
+    for nn in [250, 500, 1000, 2000, 4000, 10_000, 100_000]:
         xx, yy = make_data(nn, seed=2)            # a separate sample of size nn for each row
-        t_ex, t_ic = np.inf, np.inf
-        for rep in range(3):                      # best of 3 runs, to reduce timing noise
-            t0 = time.perf_counter(); e = coco_exact(xx, yy, sig, sig); t1 = time.perf_counter()
-            r = coco_ic(xx, yy, sig, sig, eta=1e-6); t2 = time.perf_counter()
-            t_ex, t_ic = min(t_ex, t1 - t0), min(t_ic, t2 - t1)
-        fe, fi = flops_exact(nn), flops_ic(nn, r["Tx"], r["Ty"])
-        print(f"{nn:5d}  {r['Tx']:3d} {r['Ty']:3d}   {fe:.2e}     {fi:.2e}     {t_ex:8.3f}   {t_ic:7.4f}   {e['coco']:.6f}  {r['coco']:.6f}")
+        r, t_ic, s_ic = timed(lambda: coco_ic(xx, yy, sig, sig, eta=1e-6))
+        fi = flops_ic(nn, r["Tx"], r["Ty"])
+        if nn <= 4000:
+            e, t_ex, s_ex = timed(lambda: coco_exact(xx, yy, sig, sig))
+            print(f"{nn:6d}  {r['Tx']:3d} {r['Ty']:3d}  {flops_exact(nn):.2e}   {fi:.2e}   {t_ex:9.3f}  {100 * s_ex:4.0f}%   "
+                  f"{1e3 * t_ic:7.2f}  {100 * s_ic:4.0f}%   {e['coco']:.6f}  {r['coco']:.6f}")
+        else:                                     # exact COCO is infeasible here (n x n matrices)
+            print(f"{nn:6d}  {r['Tx']:3d} {r['Ty']:3d}      -        {fi:.2e}         -        -     "
+                  f"{1e3 * t_ic:7.2f}  {100 * s_ic:4.0f}%       -     {r['coco']:.6f}")
 
     # ------------------------------------------------------------------
     # Section 2.2: regularised kernel CCA, equation (8), for several kappa

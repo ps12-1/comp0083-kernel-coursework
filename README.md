@@ -6,8 +6,9 @@ Code for the figures and experiments in the COMP0083 kernel coursework.
 |--------|---------|--------------|--------|
 | `code/ring_features.py` | 1.1 | Illustrates the feature map $\phi(x) = [x_1^2, x_2^2]$ on a simulated sample that looks like the ring dataset, with the linear classifier $x_1^2 + x_2^2 = 20$ | `figs/ring_features.pdf` (Figure 1.1) |
 | `code/kernel_dependence.py` | 2.1, 2.2 | Exact COCO; COCO with incomplete Cholesky (witness functions restricted to the span of the pivot feature maps), with operation counts and timings; regularised kernel CCA, eq. (8) of the coursework | all numbers and tables of Section 2, `figs/coco.pdf` (Figure 2.1), `figs/kcca.pdf` (Figure 2.2) |
+| `code/eigensolver_check.py` | 2.1 | Times the dense eigensolver on the matrix $\tilde L\tilde K$ of exact COCO and on a random matrix of the same size, to check that the standard flop estimates apply, and measures the flop rate of a plain matrix product | eigensolver timings and matrix-product flop rate in the cost discussion |
 
-Both scripts are commented throughout, and each function's docstring refers to the
+All scripts are commented throughout, and each function's docstring refers to the
 corresponding result in the write-up.
 
 ## Running
@@ -17,12 +18,18 @@ Requires Python 3.10 or later.
 ```bash
 pip install -r requirements.txt
 python code/ring_features.py       # about one second
-python code/kernel_dependence.py   # about two minutes
+python code/kernel_dependence.py   # about four to five minutes
+python code/eigensolver_check.py   # about one minute
 ```
 
 The scripts can be run from the repository root or from `code/`. Figures are written to
 `figs/` and the numbers are printed. All random seeds are fixed, so the results are
 reproducible; only the timings depend on the machine.
+
+Operation counts are in flops (one floating-point addition, subtraction, multiplication or
+division); kernel evaluations are counted separately. Times are wall-clock times on one core
+(single-threaded OpenBLAS): the median of five runs after a warm-up run, with the spread
+(max - min) / median of the five runs in brackets.
 
 ## Setting
 
@@ -59,15 +66,27 @@ $\sqrt{20} \approx 4.5$) makes no errors.
 
 ### Section 2.1: cost as $n$ grows (Table 2.2), $T_x = T_y = T$
 
-| $n$ | $T$ | flops, exact ($12n^3$) | flops, IC | time, exact (s) | time, IC (s) | COCO | COCO, IC |
-|-----|-----|------------------------|-----------|-----------------|--------------|------|----------|
-| 250  | 11 | $1.9 \times 10^{8}$  | $1.4 \times 10^{5}$ | 0.022 | 0.0004 | 0.143240 | 0.143240 |
-| 500  | 11 | $1.5 \times 10^{9}$  | $2.7 \times 10^{5}$ | 0.113 | 0.0007 | 0.140365 | 0.140365 |
-| 1000 | 11 | $1.2 \times 10^{10}$ | $5.3 \times 10^{5}$ | 0.754 | 0.0007 | 0.136922 | 0.136922 |
-| 2000 | 11 | $9.6 \times 10^{10}$ | $1.1 \times 10^{6}$ | 3.80  | 0.0009 | 0.138851 | 0.138851 |
-| 4000 | 11 | $7.7 \times 10^{11}$ | $2.1 \times 10^{6}$ | 28.2  | 0.0016 | 0.137504 | 0.137504 |
+Flops and times cover the COCO value together with the witness coefficients. Exact: $27n^3$
+(product and Schur decomposition with Schur vectors). Incomplete Cholesky (IC):
+$n(T_x+1)^2 + n(T_y+1)^2 + 2n(T_x+T_y) + T_xT_y(2n-1) + 21T^3$.
+
+| $n$ | $T$ | flops, exact | flops, IC | time, exact (s) | time, IC (ms) | COCO | COCO, IC |
+|-----|-----|--------------|-----------|-----------------|---------------|------|----------|
+| 250     | 11 | $4.2 \times 10^{8}$  | $1.7 \times 10^{5}$ | 0.038 (4%)  | 0.58 (18%) | 0.143240 | 0.143240 |
+| 500     | 11 | $3.4 \times 10^{9}$  | $3.1 \times 10^{5}$ | 0.139 (47%) | 0.64 (35%) | 0.140365 | 0.140365 |
+| 1000    | 11 | $2.7 \times 10^{10}$ | $6.0 \times 10^{5}$ | 0.857 (17%) | 0.52 (47%) | 0.136922 | 0.136922 |
+| 2000    | 11 | $2.2 \times 10^{11}$ | $1.2 \times 10^{6}$ | 5.35 (14%)  | 0.82 (6%)  | 0.138851 | 0.138851 |
+| 4000    | 11 | $1.7 \times 10^{12}$ | $2.3 \times 10^{6}$ | 36.8 (11%)  | 1.40 (13%) | 0.137504 | 0.137504 |
+| 10000   | 11 | –                     | $5.8 \times 10^{6}$ | –           | 3.67 (34%) | –        | 0.137580 |
+| 100000  | 11 | –                     | $5.7 \times 10^{7}$ | –           | 42.5 (13%) | –        | 0.138690 |
 
 Each row uses its own sample of size $n$ (seed 2), different from the $n = 500$ sample above.
+The exact method is not run for $n \ge 10^4$.
+
+Eigensolver check (`eigensolver_check.py`, $n = 2000$, median of three runs): eigenvalues
+3.2 s on $\tilde L\tilde K$ against 3.3 s on a random dense matrix; with the eigenvectors,
+5.0 s against 5.4 s. A plain matrix product runs at 58 GFLOP/s on the same machine, and the
+exact COCO times at $n = 4000$ correspond to 47 GFLOP/s by the $27n^3$ count.
 
 ### Section 2.2: regularised kernel CCA (Table 2.3), same sample as Section 2.1
 
